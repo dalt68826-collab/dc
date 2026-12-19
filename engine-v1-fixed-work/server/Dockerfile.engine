@@ -1,0 +1,19 @@
+# Static build, then a minimal runtime. CGO is off so the binary has no libc
+# dependency and the build does not need a C toolchain.
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOOS=linux
+COPY go.mod go.sum* ./
+RUN go mod download || true
+COPY . .
+RUN go build -trimpath -ldflags="-s -w" -o /out/engine .
+
+FROM alpine:3.20
+RUN adduser -D -H -u 10001 engine && mkdir -p /site && chown engine /site
+COPY --from=build /out/engine /usr/local/bin/engine
+USER engine
+WORKDIR /site
+ENV VAULT_ADDR=:8080 VAULT_ENGINE=1 VAULT_SITE_ROOT=/site
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/engine"]

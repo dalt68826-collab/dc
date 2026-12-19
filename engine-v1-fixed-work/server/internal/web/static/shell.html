@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>endisjet</title>
+<style>
+  :root {
+    --bg: #101216; --surface: #171a20; --border: #262b34; --text: #e6e9ef;
+    --muted: #8b93a1; --accent: #5b8cff; --warn: #f2b544; --bad: #ef5f5f; --good: #4ec28b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  button {
+    font: inherit; color: var(--text); background: transparent;
+    border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #20242c; }
+  button:disabled { opacity: .4; cursor: default; }
+  #address {
+    flex: 1; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 7px; padding: 7px 11px; min-width: 0;
+  }
+  #address:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  main { flex: 1; position: relative; min-height: 0; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  /* The status badge. Close button per house rule: every overlay can be dismissed. */
+  #badge {
+    position: fixed; top: 54px; right: 12px; z-index: 20; max-width: 330px;
+    background: var(--surface); border: 1px solid var(--border); border-left-width: 4px;
+    border-radius: 9px; padding: 10px 30px 10px 12px; box-shadow: 0 6px 22px #0008;
+    font-size: 12.5px; display: none;
+  }
+  #badge[data-kind="challenge"] { border-left-color: var(--warn); }
+  #badge[data-kind="wafblock"] { border-left-color: var(--bad); }
+  #badge[data-kind="clean"] { border-left-color: var(--good); }
+  #badge strong { display: block; margin-bottom: 3px; }
+  #badge p { margin: 0 0 7px; color: var(--muted); }
+  #badge button { padding: 3px 8px; font-size: 12px; }
+  #badge-close {
+    position: absolute; top: 6px; right: 7px; border: 0; padding: 0 5px; font-size: 15px;
+    line-height: 1; color: var(--muted);
+  }
+  #blank {
+    position: absolute; inset: 0; display: grid; place-content: center; gap: 6px;
+    text-align: center; color: var(--muted);
+  }
+  #blank h1 { font-size: 17px; color: var(--text); margin: 0 0 4px; }
+  #blank code { background: var(--surface); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="back" title="Back" disabled>&larr;</button>
+  <button id="forward" title="Forward" disabled>&rarr;</button>
+  <button id="reload" title="Reload">&#8635;</button>
+  <input id="address" placeholder="Type a URL and press Enter" autocomplete="off" spellcheck="false">
+  <button id="open" title="Open">Go</button>
+  <button id="bypass" title="Load the next visit to this host without the rewriter">Bypass host</button>
+</header>
+
+<main>
+  <div id="blank">
+    <h1>endisjet</h1>
+    <p>Streaming rewriter over the vault transport. Nothing frames Scramjet.</p>
+    <p><code>https://example.com</code> to start.</p>
+  </div>
+  <iframe id="frame" src="about:blank" referrerpolicy="origin"></iframe>
+</main>
+
+<div id="badge" role="status" aria-live="polite">
+  <button id="badge-close" aria-label="Close">&times;</button>
+  <strong id="badge-title">Cloudflare</strong>
+  <p id="badge-body"></p>
+  <button id="badge-action" hidden>Add to bypass</button>
+</div>
+
+<script type="module" src="/bootstrap.js"></script>
+<script type="module">
+  import { classify, VERDICT } from "/cfshield-detect.js";
+
+  const frame = document.getElementById("frame");
+  const address = document.getElementById("address");
+  const blank = document.getElementById("blank");
+  const badge = document.getElementById("badge");
+  const badgeTitle = document.getElementById("badge-title");
+  const badgeBody = document.getElementById("badge-body");
+  const badgeAction = document.getElementById("badge-action");
+
+  const PREFIX = "/e/";
+  let current = "";
+  const trail = [];
+  let cursor = -1;
+
+  function toProxy(input) {
+    const raw = input.trim();
+    if (!raw) return "";
+    if (raw.startsWith(PREFIX)) return raw;
+    const withScheme = /^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw;
+    let parsed;
+    try { parsed = new URL(withScheme); } catch { return ""; }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return PREFIX + parsed.protocol.slice(0, -1) + "/" + parsed.host + parsed.pathname + parsed.search + parsed.hash;
+  }
+
+  function show(proxyPath, push) {
+    if (!proxyPath) return;
+    frame.src = proxyPath;
+    current = proxyPath;
+    address.value = proxyPath.slice(PREFIX.length).replace(/^(https?)\/([^/]+)/, "$1://$2");
+    blank.style.display = "none";
+    if (push) {
+      trail.length = cursor + 1;
+      trail.push(proxyPath);
+      cursor = trail.length - 1;
+    }
+    document.getElementById("back").disabled = cursor <= 0;
+    document.getElementById("forward").disabled = cursor >= trail.length - 1;
+  }
+
+  function go(input) { show(toProxy(input), true); }
+
+  document.getElementById("open").onclick = () => go(address.value);
+  document.getElementById("reload").onclick = () => { if (current) frame.src = current; };
+  document.getElementById("back").onclick = () => { if (cursor > 0) show(trail[--cursor], false); };
+  document.getElementById("forward").onclick = () => { if (cursor < trail.length - 1) show(trail[++cursor], false); };
+  address.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); go(address.value); }
+  });
+  address.addEventListener("focus", () => address.select());
+
+  document.getElementById("badge-close").onclick = () => { badge.style.display = "none"; };
+
+  badgeAction.onclick = () => {
+    const host = new URL(current.slice(PREFIX.length).replace(/^(https?)\/([^/]+)/, "$1://$2")).hostname;
+    fetch("/bypass?host=" + encodeURIComponent(host), { method: "POST" })
+      .then(() => { badgeBody.textContent = "Bypassed. Reload to load the host directly."; })
+      .catch(() => { badgeBody.textContent = "Could not reach the server."; });
+  };
+
+  // The frame reports what a navigation actually got. That is the only place a
+  // challenge is visible, because the rewriter passes the challenge body through.
+  window.addEventListener("message", async (event) => {
+    if (event.origin !== location.origin || !event.data || event.data.source !== "endisjet-sw") return;
+    const { url, status, headers } = event.data;
+    const verdict = classify({ status, headers: new Headers(headers || {}) });
+    if (verdict === VERDICT.CLEAN) { return; }
+    const title = verdict === VERDICT.CHALLENGE ? "Cloudflare challenge" : "Cloudflare block";
+    badge.dataset.kind = verdict;
+    badgeTitle.textContent = title;
+    badgeBody.textContent = verdict === VERDICT.CHALLENGE
+      ? "The page was delivered intact. The challenge platform needs to run: if it stalls, reload once, then bypass."
+      : "The origin refused this egress. Restarting the relay on a different proxy usually clears it.";
+    badgeAction.hidden = false;
+    badge.style.display = "block";
+  });
+
+  const start = new URLSearchParams(location.search).get("u");
+  if (start) go(start);
+</script>
+</body>
+</html>

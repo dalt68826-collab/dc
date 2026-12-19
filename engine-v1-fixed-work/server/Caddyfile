@@ -1,0 +1,36 @@
+# One host, one origin. The engine and the vault socket are the same listener, so
+# there is no cross-origin handshake to configure: Caddy terminates TLS and
+# forwards both, upgrade and all.
+
+{$SITE_HOST} {
+	encode zstd gzip
+
+	@socket path /vault
+	reverse_proxy @socket app:8080 {
+		# A vault socket must not be reaped by an idle timeout.
+		transport http {
+			versions 1.1
+			read_timeout 0s
+			write_timeout 0s
+		}
+	}
+	reverse_proxy app:8080 {
+		transport http {
+			versions 1.1
+			read_timeout 0s
+			write_timeout 0s
+		}
+	}
+
+	# Streamed documents must not be buffered by the edge.
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+	}
+
+	log {
+		output stdout
+		format console
+		level INFO
+	}
+}
