@@ -1,0 +1,48 @@
+{
+  "name": "@endisjet/vault",
+  "version": "1.0.0",
+  "description": "vault - a multiplexed, priority-scheduled Scramjet transport with Cloudflare clearance. Egress handled by the endisjet layer.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "main": "./src/vault/index.js",
+  "module": "./src/vault/index.js",
+  "exports": {
+    ".": "./src/vault/index.js",
+    "./client": "./src/vault/client.js",
+    "./codec": "./src/vault/codec.js",
+    "./scheduler": "./src/vault/scheduler.js",
+    "./pool": "./src/vault/pool.js",
+    "./base": "./src/vault/base.js",
+    "./sw": "./src/sw.js",
+    "./rewriter/passthrough": "./src/rewriter/passthrough.js",
+    "./rewriter/fastpath": "./src/rewriter/fastpath.js",
+    "./cfshield": "./src/cfshield/index.js",
+    "./captcha": "./src/captcha/index.js",
+    "./endisjet": "./src/endisjet/index.js",
+    "./profiles": "./src/profiles/index.js"
+  },
+  "files": [
+    "src/",
+    "docs/",
+    "server/",
+    "tools/",
+    "README.md"
+  ],
+  "scripts": {
+    "bench": "node tools/bench.js",
+    "test:profiles": "node tools/test-profiles.js",
+    "test": "node tools/test-profiles.js && node tools/test-regions.js && node tools/test-shield.js && node tools/bench.js"
+  },
+  "keywords": [
+    "scramjet",
+    "transport",
+    "proxy",
+    "wisp",
+    "cloudflare",
+    "endisjet",
+    "vault"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
